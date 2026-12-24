@@ -11,7 +11,7 @@
 :root{color-scheme:light;--bg:#fff;--ink:#17191b;--soft:#555b60;--line:#c3c7c9;--panel:#fff;--sel:#0a5bd8}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;overflow:hidden}
-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:50% minmax(0,1fr) auto;overscroll-behavior:none}
+body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Segoe UI','Helvetica Neue',Arial,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
 button{min-height:30px;padding:4px 14px;font-size:11.5px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
@@ -28,10 +28,12 @@ input:not([type=checkbox],[type=range],[type=color]),select{min-height:40px;widt
 <body>
 <div id="bg" aria-hidden="true"></div>
 <style>
-header{min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:12px 16px}
-h1{margin:0;font-family:Roboto,Arial,sans-serif;font-weight:900;font-size:min(16vw,34vh);line-height:1;letter-spacing:-.03em;color:#fff;-webkit-text-stroke:1.5px #000;paint-order:stroke fill}
-header p{margin:14px 0 0;font-size:11.5px;font-weight:400}
+header{min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:10px 16px}
+h1{margin:0;font-family:Roboto,Arial,sans-serif;font-weight:900;font-size:calc((min(100vw,177.78vh) - 24px)*.44*.144);line-height:.98;letter-spacing:-.03em;color:#fff;-webkit-text-stroke:1.5px #000;paint-order:stroke fill}
+@media(max-aspect-ratio:1/1){h1{font-size:calc((100vw - 24px)*.144)}}
+header p{margin:6px 0 0;font-size:11.5px;font-weight:400}
 /* small text sits on frosted labels so it reads on any background */
+footer a{color:inherit}
 header p,#dock{background:#ffffffa6;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-radius:16px;padding:6px 16px}
 #bg{position:fixed;inset:0;z-index:-1;overflow:hidden}#bg svg,#bg img{display:block;width:100%;height:100%;object-fit:cover}
 </style>
@@ -54,8 +56,8 @@ main{padding:0 14px;min-height:0}
 .sb i{position:absolute;border-radius:4px;background:#17191b59}.sb:hover i{background:#17191ba0}
 #sx{left:130px;right:22px;bottom:5px;height:10px}#sx i{top:3px;height:4px}
 #sy{top:14px;bottom:22px;right:5px;width:10px}#sy i{left:3px;width:4px}
-#dock{margin:8px 14px 10px;border-radius:20px;padding:8px 14px;display:grid;gap:6px;justify-items:center;font-size:11.5px}
-.txt{display:flex;flex-wrap:wrap;justify-content:center;gap:0 18px;line-height:1.35;text-align:center}
+#dock{margin:8px 14px 10px;border-radius:20px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:center;font-size:11.5px;line-height:1.35;text-align:center}
+#tip{flex-basis:100%}
 @media(max-width:700px){#tip{display:none}.bar{gap:5px}.bar button{padding:4px 9px}}
 #fig [data-id],#fig [data-plus]{cursor:pointer}#fig [data-end]{cursor:ew-resize}#fig [data-n]{cursor:text}
 .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -90,10 +92,14 @@ dialog form{display:grid;gap:14px}dialog label{display:grid;gap:6px}
 <button id="keep">Save project</button><button id="open">Open project</button>
 <input type="file" id="file" accept=".json,application/json" hidden>
 </div>
-<div class="txt">
+<!-- ===== FOOTER: change your name and your email here, nothing else. The email link updates by itself. ===== -->
+<footer><p>
+I can use Adobe Illustrator but sometimes the shapes just don't SNAP TO GRID 😞 | Created by
+<span id="my-name">Rebecca Stephanie</span>, please contact
+<a id="my-email">r.stephanie@lumc.nl</a>
+</p></footer>
+<!-- ===== END OF FOOTER ===== -->
 <p id="tip">Hover for a +. Click an item for options, again to write. Hold and drag empty space to move around. Scroll or pinch to zoom. Shift-click a second primer for an amplicon, or a second shape for a crossover. Undo: Ctrl+Z or Cmd+Z.</p>
-<footer><p>plasBuilder | Your schematics stay in this browser</p></footer>
-</div>
 </div>
 <div id="pop" role="dialog" aria-label="Options" hidden></div>
 <textarea id="ed" aria-label="Text" spellcheck="false" autocomplete="off" hidden></textarea>
@@ -104,6 +110,7 @@ dialog form{display:grid;gap:14px}dialog label{display:grid;gap:6px}
 <script>
 {
 const $=i=>document.getElementById(i);
+$('my-email').href='mailto:'+$('my-email').textContent.trim();
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
 /* ---------- 18 colours: six hues 60° apart × pastel, full saturation, dark muted ---------- */
