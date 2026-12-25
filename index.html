@@ -159,7 +159,7 @@ const LAB=['#222222','#6f757a','#b9504b','#7d4a94','#2b6c9e','#b0741a'];
 
 /* ---------- measures, in points on a 1920 × 1080 page at 72 ppi ---------- */
 /* at 100% zoom one of these units is NAT screen pixels: text is 11.5 px and every line 1 px */
-const PW=1920,PH=1080,FS=32,SM=FS-2,H=84,NAT=11.5/32,SW=1/NAT,GAP=150,PGAP=100,TK=27,HEAD=.95,PL=112,LH=1.14,INK='#222222',GREY='#747a7f',BLUE='#0a5bd8',LITE='#b9bec2',STEP=22,FOOT=26,AMPH=14,AMPE=58,AMPY=62,COLG=70,OPG=40,NAME='pLFXXXX';
+const PW=1920,PH=1080,FS=32,SM=FS-2,H=84,NAT=11.5/32,SW=1/NAT,GAP=150,PGAP=100,TK=27,HEAD=.95,PL=112,LH=1.14,INK='#222222',GREY='#747a7f',BLUE='#0a5bd8',LITE='#b9bec2',STEP=22,FOOT=26,AMPH=14,AMPE=58,ASTEP=15,COLG=70,OPG=40,NAME='pLFXXXX';
 
 /* ---------- icons on a 24 grid: f = filled, s = stroked ---------- */
 const O=(x,y,r)=>`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
@@ -188,13 +188,16 @@ const feat=id=>{for(const t of S.tracks){const f=t.feats.find(f=>f.id===id);if(f
 const trackOf=id=>S.tracks.find(t=>t.feats.some(f=>f.id===id));
 const pairs=(a,b)=>{if(mc())return false;const p=trackOf(a),q=trackOf(b);return p!==q&&!(p.type==='p'&&q.type==='p')};
 const prim=id=>S.primers.find(p=>p.id===id);
-const get=id=>({t:track,f:feat,p:prim,a:i=>S.amps.find(a=>a.id===i),x:i=>S.xs.find(x=>x.id===i)})[kind(id)](id);
+const get=id=>({t:track,f:feat,p:prim,a:i=>S.amps.find(a=>a.id===i),x:i=>S.xs.find(x=>x.id===i),r:i=>S.ends.find(r=>r.id===i)})[kind(id)](id);
 const mc=()=>S.mode==='mc',isCut=f=>mc()&&f.k==='site'&&!!f.cut;
 const gapF=w=>({id:nid('f'),k:'gap',w:Math.max(40,Math.round(w)),side:'top'});
 const mkT=type=>({id:nid('t'),type,name:'',op:'',feats:type==='g'?[gapF(mc()?460:1100)]:[]});
 /* cloning: a column whose DNA is the template of an amplicon can be greyed out as a whole */
+/* fragments sit closer together when no site needs room for its name and cut end */
+const lifted=()=>S.ends.length?9:0,ampY=()=>S.ends.length?80:62;
+const siteOf=(a,end)=>S.ends.find(r=>r.a===a&&r.end===end);
 const isTpl=t=>mc()&&S.amps.some(a=>prim(a.a)?.track===t.id),dim=t=>!!t.gt&&isTpl(t);
-const empty0=(mode='ge')=>({v:2,mode,n:0,tracks:[],primers:[],amps:[],xs:[],ovs:[]});
+const empty0=(mode='ge')=>({v:2,mode,n:0,tracks:[],primers:[],amps:[],xs:[],ovs:[],ends:[]});
 const fresh=mode=>{S=empty0(mode);S.tracks.push(mkT('p'))};
 const isBlank=()=>S.tracks.length===1&&S.tracks[0].type==='p'&&!S.tracks[0].name&&!S.tracks[0].feats.length&&!S.primers.length;
 
@@ -205,7 +208,7 @@ const col=v=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():INK;
 function clean(o){
  if(!o||!Array.isArray(o.tracks))throw Error('not a project');
  const old=o.v!==2,u=old?1.9:1,s=empty0(o.mode==='mc'?'mc':'ge'),ok=(v,p)=>typeof v==='string'&&new RegExp('^'+p+'\\d{1,9}$').test(v),arr=v=>Array.isArray(v)?v.slice(0,500):[];
- let hiId=0;for(const m of JSON.stringify(o).matchAll(/"[tfpaxo](\d{1,9})"/g))hiId=Math.max(hiId,+m[1]);
+ let hiId=0;for(const m of JSON.stringify(o).matchAll(/"[tfpaxor](\d{1,9})"/g))hiId=Math.max(hiId,+m[1]);
  const keepS=S;S=s;s.n=hiId;
  s.tracks=arr(o.tracks).filter(t=>t&&ok(t.id,'t')).map(t=>{const g=t.type==='g';
   const fs=arr(t.feats).filter(f=>f&&ok(f.id,'f')&&(g||f.k!=='gap')).map(f=>f.k==='gap'?{id:f.id,k:'gap',w:num(f.w,40,40,6000)*(old?u:1),side:'top'}:{id:f.id,k:['rect','arrow','chev','icon','tri','site'].includes(f.k)?f.k:'rect',dir:f.dir==='l'?'l':'r',text:str(f.text),ic:Object.hasOwn(ICON,f.ic)?f.ic:f.k==='icon'?'cut':'',side:!g&&f.side==='bottom'?'bottom':'top',fill:!!f.fill,c:col(f.c),...(f.k==='site'?{cut:f.cut==='3'||f.cut==='5'?f.cut:'',gi:!!f.gi}:{})});
@@ -213,6 +216,7 @@ function clean(o){
   return {id:t.id,type:g?'g':'p',name:[str(t.name),old?str(t.size):''].filter(Boolean).join('\n'),gb:!!t.gb,gt:!!t.gt,op:t.op==='+'||t.op==='>'?t.op:'',feats:fs}});
  s.primers=arr(o.primers).filter(p=>p&&ok(p.id,'p')).map(p=>({id:p.id,name:str(p.name),dir:p.dir==='r'?'r':'f',track:p.track,side:p.side==='bottom'?'bottom':'top',f:ok(p.f,'f')?p.f:null,at:num(p.at,.5,0,1),end:p.end==='r'?'r':'l',dx:num(p.dx,0,-6000,6000)*u,c:col(p.c)}));
  s.amps=arr(o.amps).filter(a=>a&&ok(a.id,'a')).map(a=>({id:a.id,a:a.a,b:a.b,text:old?(a.size&&a.name?`${str(a.size)} (${str(a.name)})`:str(a.size||a.name)):str(a.text),row:Math.round(num(a.row,0,0,60)),c:col(a.c),l:ok(a.l,'o')?a.l:'',r:ok(a.r,'o')?a.r:''}));
+ s.ends=arr(o.ends).filter(r=>r&&ok(r.id,'r')).map(r=>({id:r.id,a:r.a,end:r.end==='r'?'r':'l',text:str(r.text),cut:r.cut==='3'||r.cut==='5'?r.cut:''}));
  s.ovs=arr(o.ovs).filter(x=>x&&ok(x.id,'o')).map(x=>({id:x.id,c:col(x.c)}));
  s.xs=arr(o.xs).filter(x=>x&&ok(x.id,'x')).map(x=>({id:x.id,a:x.a,b:x.b,c:col(x.c),dash:x.dash!==false}));
  S=keepS;if(!s.tracks.length)throw Error('empty');return s;
@@ -229,6 +233,7 @@ function tidy(){
  for(const p of S.primers)if(track(p.track).type==='g')p.side='top';
  S.amps=S.amps.filter(a=>prim(a.a)&&prim(a.b)&&a.a!==a.b);
  S.xs=S.xs.filter(x=>feat(x.a)&&feat(x.b)&&pairs(x.a,x.b));
+ S.ends=(S.ends||[]).filter((r,i,l)=>S.amps.some(a=>a.id===r.a)&&l.findIndex(q=>q.a===r.a&&q.end===r.end)===i);
  S.ovs=(S.ovs||[]).filter(o=>S.amps.some(a=>a.l===o.id||a.r===o.id));for(const a of S.amps)for(const e of ['l','r'])if(!S.ovs.some(o=>o.id===a[e]))a[e]='';
  const rows=[...new Set(S.amps.map(a=>a.row))].sort((a,b)=>a-b);S.amps.forEach(a=>a.row=rows.indexOf(a.row));
  sel=sel.filter(get);
@@ -323,11 +328,13 @@ function layout(){
  const lay=(a,text)=>{const [x0,x1]=span(a.a,a.b),w=tw(text,SM),yy=o.ay-a.row*o.ah,m=(x0+x1)/2,g={a,x0,x1,y:yy,l0:Math.min(x0,m-w/2),l1:Math.max(x1,m+w/2)};grow(g.l0,yy-24-SM,g.l1,yy+16);return g};
  const off=sel.length===2&&sel.every(i=>kind(i)==='p')&&o.p[sel[0]]&&o.p[sel[1]]&&prim(sel[0]).dir!==prim(sel[1]).dir&&(!mc()||prim(sel[0]).track===prim(sel[1]).track)&&!S.amps.some(a=>sel.includes(a.a)&&sel.includes(a.b));
  /* cloning: a staircase of equally long fragments, first one on top; each overlap sits exactly above its match */
- if(mc()){const n=S.amps.length+(off?1:0),len=Math.max(330,...S.amps.map(a=>tw(a.text||'name',SM)+40)),st=len-AMPE,x=-(len+(n-1)*st)/2;
+ if(mc()){const n=S.amps.length+(off?1:0),len=Math.max(330,...S.amps.map(a=>{const w=Math.max(0,...['l','r'].map(e=>siteOf(a.id,e)).filter(Boolean).map(r=>tw(r.text||'enzyme',SM)/2+AMPE/2+18));return tw(a.text||'name',SM)+40+2*w})),st=len-AMPE,x=-(len+(n-1)*st)/2;
   /* settle just above whatever is directly underneath, not above the tallest column */
   {const under=S.tracks.map(t=>o.t[t.id]).filter(T=>T.ex1>x-30&&T.ex0<-x+30).map(T=>T.yc-T.up);o.ay=Math.min(...(under.length?under:[0]))-40}
-  const step=(a,i)=>{const yy=o.ay-(n-1-i)*AMPY,g={a,i,x0:x+i*st,x1:x+i*st+len,y:yy};g.l0=g.x0;g.l1=g.x1;grow(g.l0,yy-26-SM,g.l1,yy+20);return g};
-  S.amps.forEach((a,i)=>o.a[a.id]=step(a,i));if(off)o.offer=step({},n-1)}
+  const step=(a,i)=>{const yy=o.ay-(n-1-i)*ampY(),g={a,i,x0:x+i*st,x1:x+i*st+len,y:yy};g.l0=g.x0;g.l1=g.x1;grow(g.l0,yy-26-SM-lifted(),g.l1,yy+20);return g};
+  S.amps.forEach((a,i)=>o.a[a.id]=step(a,i));if(off)o.offer=step({},n-1);
+  /* a site sits in the middle of the overlap, so sites on matching overlaps line up too */
+  o.r={};for(const r of S.ends){const g=o.a[r.a];if(!g)continue;const xx=r.end==='l'?g.x0+AMPE/2:g.x1-AMPE/2,w=tw(r.text||'enzyme',SM);o.r[r.id]={r,x:xx,y:g.y,w};grow(xx-w/2,g.y-26-SM-lifted(),xx+w/2,g.y+20)}}
  else for(const a of S.amps)if(o.p[a.a]&&o.p[a.b])o.a[a.id]=lay(a,a.text||'size');
  o.freeRow=(x0,x1,skip)=>{let r=0;while(Object.values(o.a).some(g=>g.a!==skip&&g.a.row===r&&g.l0<x1+14&&g.l1>x0-14))r++;return r};
  /* a pair of selected primers is offered an amplicon in the amplicon row */
@@ -383,7 +390,7 @@ function ring(T){const a=T.rows.top,b=T.rows.bottom,y0=T.y,y1=T.y+T.h,r=T.r,l=r2
  for(const w of [a,b])if(w.lift)for(let i=0;i<w.cuts.length-1;i++){const y=w.y+(w===a?-1:1)*w.lift,x0=w.cx0[i]+(i?8:0),x1=w.cx0[i+1]-(i<w.cuts.length-2?8:0);
   s+=`<path d="${startR(w.cuts[i],x0,y)}${endL(w.cuts[i+1],x1,y)}" fill="none" stroke="${w.cuts[i].gi||dim(T.t)?LITE:INK}" stroke-width="${SW}"/>`}
  return s}
-const ampTY=a=>a.y-SM*.5-(mc()?15:10);
+const ampTY=a=>a.y-SM*.5-(mc()?15+lifted():10);
 function render(out){
  const g=(id,s,n)=>out?s:`<g data-id="${id}"${n?' data-n="1"':''}>${s}</g>`,hit=(x,y,w,h)=>out?'':`<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" fill="#fff" fill-opacity="0"/>`,hid=id=>!out&&ed&&ed.id===id;
  let s='';
@@ -410,8 +417,12 @@ function render(out){
  if(!out)for(const q of Object.values(L.p)){const F=q.p.dir==='f',y=q.y+(F?-q.d:q.d);s+=g(q.p.id,hit(q.a-34,F?y-34-SM:y-12,q.b-q.a+68,46+SM))}
  for(const q of Object.values(L.p)){const {p:p0,x0,x1,d}=q,p=q.grey?{...p0,c:LITE}:p0,F=p.dir==='f',y=q.y+(F?-d:d);
   s+=g(p.id,hit(q.a-4,F?y-8-SM:y-6,q.b-q.a+8,14+SM)+`<path d="${F?`M${r2(x0)} ${r2(y)}H${r2(x1)}L${r2(x1-25)} ${r2(y-16)}`:`M${r2(x1)} ${r2(y)}H${r2(x0)}L${r2(x0+25)} ${r2(y+16)}`}" fill="none" stroke="${p.c}" stroke-width="${SW}" stroke-linejoin="bevel"/>`+(hid(p.id)||(out&&!p.name)?'':txt(p.name||'name',F?x1-BARB:x0+BARB,py(q),SM,p.name?p.c:GREY,F?'end':'start')))}
- for(const {a,x0,x1,y,l0,l1} of Object.values(L.a)){const m=mc();s+=g(a.id,hit(l0,y-SM-18,l1-l0,SM+34)+(m?block(x0,x1,y,a.c):bar(x0,x1,y,a.c))+(hid(a.id)||(out&&!a.text)?'':txt(a.text||(m?'name':'size'),(x0+x1)/2,ampTY({y}),SM,a.text?a.c:GREY)));
-  if(m)for(const e of ['l','r']){const v=S.ovs.find(o=>o.id===a[e]);if(!v)continue;const p=e==='l'?x0:x1-AMPE,k=block(p,p+AMPE,y,v.c);s+=out?k:`<g data-id="${a.id}" data-ov="${e}">${hit(p-6,y-20,AMPE+12,40)}${k}</g>`}}
+ for(const {a,x0,x1,y,l0,l1} of Object.values(L.a)){const m=mc();let b0=x0,b1=x1;
+  if(m){if(siteOf(a.id,'l')?.cut)b0+=AMPE/2;if(siteOf(a.id,'r')?.cut)b1-=AMPE/2} /* a digested end stops at its site */
+  s+=g(a.id,hit(l0,y-SM-18-lifted(),l1-l0,SM+34+lifted())+(m?block(b0,b1,y,a.c):bar(x0,x1,y,a.c))+(hid(a.id)||(out&&!a.text)?'':txt(a.text||(m?'name':'size'),(x0+x1)/2,ampTY({y}),SM,a.text?a.c:GREY)));
+  if(m)for(const e of ['l','r']){const v=S.ovs.find(o=>o.id===a[e]);if(!v)continue;const p=e==='l'?b0:x1-AMPE,q=e==='l'?x0+AMPE:b1,k=block(p,q,y,v.c);s+=out?k:`<g data-id="${a.id}" data-ov="${e}">${hit(p-6,y-11,q-p+12,30)}${k}</g>`}}
+ if(mc())for(const {r,x,y,w} of Object.values(L.r)){const left=r.end==='r',n=down(r,left)*ASTEP,d=!r.cut?`M${r2(x)} ${r2(y-15)}V${r2(y+15)}`:left?`M${r2(x)} ${r2(y)}h10v${n}h18`:`M${r2(x)} ${r2(y)}h-10v${n}h-18`;
+  s+=g(r.id,hit(x-w/2-4,y-SM-17-lifted(),w+8,SM+6)+(r.cut?hit(left?x+2:x-32,y-18,30,36):hit(x-7,y-16,14,32))+`<path d="${d}" fill="none" stroke="${INK}" stroke-width="${SW}"/>`+(hid(r.id)||(out&&!r.text)?'':txt(r.text||'enzyme',x,ampTY({y}),SM,r.text?INK:GREY)))}
  return s;
 }
 const block=(x0,x1,y,c)=>`<rect x="${r2(x0)}" y="${r2(y-AMPH/2)}" width="${r2(x1-x0)}" height="${AMPH}" fill="${c}"/>`;
@@ -423,7 +434,8 @@ function box(id){const k=kind(id);
  if(k==='t'&&mc()&&get(id).type==='g'){const T=L.t[id];return [T.ex0,T.y-24,T.w,T.ny-T.y+24+th(T.t.name||'n',SM)/2]}
  if(k==='t'){const T=L.t[id];return T.t.type==='p'?[T.x0,T.y,T.x1-T.x0,T.h]:[T.x0-76-T.nw,T.y-24,T.x1-T.x0+140+T.nw,48]}
  if(k==='p'){const q=L.p[id];return [q.a,q.p.dir==='f'?q.y-q.ext:q.y+q.d-6,q.b-q.a,q.ext-q.d+6]}
- if(k==='a'){const a=L.a[id];return [a.l0,a.y-SM-16,a.l1-a.l0,SM+32]}
+ if(k==='r'){const q=L.r[id];return [Math.min(q.x-q.w/2,q.x-28),q.y-SM-16-lifted(),Math.max(q.w,56),SM+34+lifted()]}
+ if(k==='a'){const a=L.a[id];return [a.l0,a.y-SM-16-(mc()?lifted():0),a.l1-a.l0,SM+32+(mc()?lifted():0)]}
  const l=L.x[id].l.flat(),xs=[l[0],l[2],l[4],l[6]];return [Math.min(...xs),l[1],Math.max(...xs)-Math.min(...xs),l[3]-l[1]]}
 const plus=(x,y,key,label='',dir='')=>{const u=.5/V.k;return `<g data-plus="${key}" transform="translate(${r2(x)} ${r2(y)}) scale(${r2(u*100)/100})"><circle r="30" fill="#fff" fill-opacity="0"/><circle r="21" fill="#fff" stroke="${BLUE}" stroke-width="3.5"/><path d="M-10 0H10M0 -10V10" stroke="${BLUE}" stroke-width="3.5"/>${label?`<text x="${dir==='l'?-30:30}" y="8" text-anchor="${dir==='l'?'end':'start'}" font-family="${FF}" font-size="23" fill="${BLUE}" stroke="#fff" stroke-width="6" paint-order="stroke">${label}</text>`:''}</g>`};
 let ghost='';
@@ -484,6 +496,13 @@ function addO(id,end){closePop();const i=S.amps.findIndex(a=>a.id===id),a=S.amps
  if(nb&&nb[ne]&&refs(nb[ne])===1)a[end]=nb[ne];else{const o={id:nid('o'),c:nextColour()};S.ovs.push(o);a[end]=o.id;if(nb&&!nb[ne])nb[ne]=o.id}
  sel=[];all()}
 
+/* a restriction site brought in by a primer; a site on the facing end of the neighbour is copied, because those two are usually joined */
+function addR(id,end,cut=''){closePop();const i=S.amps.findIndex(a=>a.id===id),nb=S.amps[end==='r'?i+1:i-1],q=nb&&siteOf(nb.id,end==='r'?'l':'r');
+ const r={id:nid('r'),a:id,end,text:q?.text||'',cut:cut||q?.cut||''};S.ends.push(r);sel=[r.id];all();edit(r.id)}
+/* what can still be added to one end of an amplicon */
+const lacks=(id,end)=>[!get(id)[end]&&'overlap',!siteOf(id,end)&&'restriction site'].filter(Boolean);
+const endPop=(id,end)=>{const g=L.a[id];sel=[];draw();showPop({add:'o',a:id,end,x:end==='l'?g.x0:g.x1,y:g.y})};
+
 /* ---------- small DOM helpers and the pop-up ---------- */
 function h(tag,p={},...kids){const e=document.createElement(tag);for(const k in p){if(k==='on')for(const n in p.on)e.addEventListener(n,p.on[n]);else if(k in e)e[k]=p[k];else e.setAttribute(k,p[k])}e.append(...kids.flat().filter(x=>x!=null&&x!==false));return e}
 const pic=(m,v='0 0 24 24',w=24)=>{const s=h('span');s.innerHTML=`<svg width="${w}" height="24" viewBox="${v}" aria-hidden="true">${m}</svg>`;return s.firstChild};
@@ -491,6 +510,7 @@ const btn=(t,fn,o={})=>h('button',{type:'button',on:{click:fn},...o},t);
 const SH={rect:['Rectangle','M2 5H30V19H2Z'],arrow:['Arrow','M2 7H19V1.5L30 12L19 22.5V17H2Z'],chev:['Chevron','M2 5H22L30 12L22 19H2Z'],tri:['Small triangle','M10 4L24 12L10 20Z'],site:['Restriction site','M2 12H30M16 4V20']};
 const CUT={cut3:['Cut, 3′ overhang','M2 17H12V7H16M30 7H20V17H16'],cut5:['Cut, 5′ overhang','M2 7H12V17H16M30 17H20V7H16']};
 const shapes=(fn,cur,cuts)=>h('div',{className:'row'},Object.entries(cuts?{...SH,...CUT}:SH).map(([k,[n,d]])=>h('button',{type:'button',ariaPressed:String(k===cur),on:{click:()=>fn(k)}},pic(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2"/>`,'0 0 32 24',32),n)));
+const cuts=(cur,fn)=>{const c=(v,t,d)=>h('button',{type:'button',title:t,ariaLabel:t,ariaPressed:String((cur||'')===v),on:{click:()=>fn(v)}},d?pic(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2"/>`,'0 0 32 24',32):t);return h('div',{className:'row'},c('','Not cut'),c('3',...CUT.cut3),c('5',...CUT.cut5))};
 const swatches=(cur,fn)=>h('div',{className:'sw'},[...WHEEL,...LAB].map(c=>h('button',{type:'button',title:c,ariaLabel:'Colour '+c,ariaPressed:String(c===cur),style:'background:'+c,on:{click:()=>fn(c)}})));
 const icons=(cur,fn,none)=>h('div',{className:'ic'},Object.entries(ICON).map(([k,d])=>h('button',{type:'button',title:d.n,ariaLabel:d.n,ariaPressed:String(k===cur),on:{click:()=>fn(k===cur&&none?'':k)}},pic(draw24(k,12,12,24,'currentColor').replace(/stroke-width="[^"]*"/,'stroke-width="1.6"')))));
 function colours(o){const e=h('input',{type:'color',id:'cust',value:o.c,on:{input(){o.c=e.value;if(kind(o.id)==='f'&&o.k!=='site')last.c=o.c;draw();soon()},change:commit}});
@@ -501,7 +521,8 @@ function showPop(p){pop=p;const k=[];
  const greys=(t,only)=>{const T=L.t[t.id];if(!T.rows.top.dig)return null;const ins=['top','bottom'].flatMap(k=>T.rows[k].lift?T.rows[k].cuts.slice(0,-1):[]),b=[];
   if(only===undefined||only===null)b.push(btn('Grey out backbone',re(()=>t.gb=!t.gb),{ariaPressed:String(!!t.gb)}));
   ins.forEach((f,i)=>{if(only===undefined||only===f)b.push(btn('Grey out insert'+(ins.length>1?' '+(i+1):''),re(()=>f.gi=!f.gi),{ariaPressed:String(!!f.gi)}))});return h('div',{className:'row'},b)};
- if(p.add==='f')k.push(h('p',{},'Which shape?'),shapes(s=>addF(p,CUT[s]?{k:'site',cut:s[3]}:{k:s}),'',mc()&&track(p.t).type==='p'),h('p',{},'Or an icon'),icons('',i=>addF(p,{k:'icon',ic:i})));
+ if(p.add==='o'){const l=lacks(p.a,p.end);k.push(h('p',{},'Add to this end'),h('div',{className:'row'},l.includes('overlap')?btn('Overlap',()=>addO(p.a,p.end)):null,l.includes('restriction site')?btn('Restriction site',()=>addR(p.a,p.end)):null))}
+ else if(p.add==='f')k.push(h('p',{},'Which shape?'),shapes(s=>addF(p,CUT[s]?{k:'site',cut:s[3]}:{k:s}),'',mc()&&track(p.t).type==='p'),h('p',{},'Or an icon'),icons('',i=>addF(p,{k:'icon',ic:i})));
  else if(mc()&&(p.add==='t'||p.add==='s'||p.op)){const at=p.op?S.tracks.indexOf(track(p.op))+1:p.at,b=(t,type,op)=>btn(t,()=>addCol(type,at,op)),before=S.tracks[at-1];
   if(p.op&&!before)return closePop();
   if(p.add==='s'||p.op){const c=(t,v)=>btn(t,()=>{before.op=before.op===v?'':v;closePop();all()},{ariaPressed:String(before.op===v)});k.push(h('p',{},'Sign between these two'),h('div',{className:'row'},c('+ Plus','+'),c('→ Arrow','>'),p.op?btn('Remove',()=>{before.op='';closePop();all()}):null),h('p',{},'Or add a column here'))}
@@ -510,8 +531,10 @@ function showPop(p){pop=p;const k=[];
  else if(p.add==='t')k.push(h('div',{className:'row'},btn('Genomic DNA',()=>addT('g',p.top)),btn('Plasmid',()=>addT('p',p.top?0:null))));
  else{const o=get(p.id),K=kind(p.id);if(!o)return closePop();
   const bin=btn(K==='t'?(o.type==='g'?'Delete this genomic DNA':'Delete this plasmid'):'Delete',del);
+  if(K==='r'){k.push(cuts(o.cut,v=>{o.cut=v;all();showPop(pop)}),h('div',{className:'row'},btn('Write',()=>edit(o.id)),lacks(o.a,o.end).includes('overlap')?btn('Add overlap',()=>addO(o.a,o.end)):null,bin));
+   $('pop').replaceChildren(...k.flat(3).filter(Boolean));$('pop').hidden=false;return placePop()}
   if(K==='a'&&p.ov){const v=S.ovs.find(x=>x.id===o[p.ov]);if(!v)return closePop();const rest=S.ovs.filter(x=>x!==v);
-   k.push(h('p',{},'Overlap colour'),swatches(v.c,c=>{v.c=c;all();showPop(pop)}),rest.length?[h('p',{},'Or give it the same overlap as'),h('div',{className:'sw'},rest.map(x=>h('button',{type:'button',ariaLabel:'Same overlap as '+x.c,style:'background:'+x.c,on:{click:re(()=>o[p.ov]=x.id)}})))]:null,h('div',{className:'row'},btn('Remove this overlap',()=>{o[p.ov]='';closePop();sel=[];all()})));
+   k.push(h('p',{},'Overlap colour'),swatches(v.c,c=>{v.c=c;all();showPop(pop)}),rest.length?[h('p',{},'Or give it the same overlap as'),h('div',{className:'sw'},rest.map(x=>h('button',{type:'button',ariaLabel:'Same overlap as '+x.c,style:'background:'+x.c,on:{click:re(()=>o[p.ov]=x.id)}})))]:null,h('div',{className:'row'},siteOf(o.id,p.ov)?null:btn('Add restriction site',()=>addR(o.id,p.ov)),btn('Remove this overlap',()=>{o[p.ov]='';closePop();sel=[];all()})));
    $('pop').replaceChildren(...k.flat(3).filter(Boolean));$('pop').hidden=false;return placePop()}
   const tpl=t=>isTpl(t)?h('div',{className:'row'},btn('Grey out template',re(()=>t.gt=!t.gt),{ariaPressed:String(!!t.gt)})):null;
   if(K==='t'&&o.type==='p')k.push(greys(o));
@@ -526,7 +549,7 @@ function showPop(p){pop=p;const k=[];
    if(pop.show==='Shape')k.push(shapes(s=>{steady(()=>{o.k=s});pop.show='';all();showPop(pop)},o.k));
    else if(pop.show==='Icon')k.push(icons(o.ic,i=>{o.ic=i;all();showPop(pop)},!im));
    else k.push(colours(o))}
-  if(K==='p'||K==='a')k.push(h('div',{className:'row'},btn('Write',()=>edit(o.id)),...(K==='a'&&mc()?[['l','Overlap left'],['r','Overlap right']].filter(([e])=>!o[e]).map(([e,n])=>btn(n,()=>addO(o.id,e))):[]),bin),colours(o));
+  if(K==='p'||K==='a')k.push(h('div',{className:'row'},btn('Write',()=>edit(o.id)),...(K==='a'&&mc()?[['l','Left end'],['r','Right end']].filter(([e])=>lacks(o.id,e).length).map(([e,n])=>btn(n,()=>endPop(o.id,e))):[]),bin),colours(o));
   if(K==='x')k.push(h('div',{className:'row'},btn(o.dash?'Solid lines':'Dashed lines',re(()=>o.dash=!o.dash)),bin),colours(o))}
  $('pop').replaceChildren(...k.flat(3).filter(Boolean));$('pop').hidden=false;placePop()}
 const scr=(x,y)=>{const p=new DOMPoint(x,y).matrixTransform($('world').getScreenCTM());return [p.x+scrollX,p.y+scrollY]};
@@ -538,12 +561,13 @@ function placePop(){if(!pop)return;if(pop.id&&!get(pop.id)||pop.op&&!L.t[pop.op]
  e.style.left=Math.max(8,Math.min(scrollX+document.documentElement.clientWidth-w-8,(x0+x1)/2-w/2))+'px';e.style.top=y+'px'}
 
 /* ---------- writing straight on the figure ---------- */
-const prop=id=>kind(id)==='f'||kind(id)==='a'?'text':'name';
+const prop=id=>'far'.includes(kind(id))?'text':'name';
 function textAt(id){const o=get(id),k=kind(id);
  if(k==='f'&&o.k==='site'){const g=L.f[id];return {x:g.x+g.w/2,y:siteY(g),z:SM,c:o.c,al:'center'}}
  if(k==='f'){const g=L.f[id],m=mid(o,g.x,g.w);return {x:o.ic?m+inner(o)/2-(o.text?tw(o.text,FS)/2:-14):m,y:g.y,z:FS,c:o.fill?'#ffffff':o.c,al:'center'}}
  if(k==='t'){const T=L.t[id];return o.type==='p'?{x:T.cx,y:T.ny,z:FS,c:INK,al:'center'}:mc()?{x:T.cx,y:T.ny,z:SM,c:INK,al:'center'}:{x:T.x0-72,y:T.y,z:SM,c:INK,al:'right'}}
  if(k==='p'){const q=L.p[id];return {x:o.dir==='f'?q.x1-BARB:q.x0+BARB,y:py(q),z:SM,c:o.c,al:o.dir==='f'?'right':'left'}}
+ if(k==='r'){const q=L.r[id];return {x:q.x,y:ampTY(q),z:SM,c:INK,al:'center'}}
  const a=L.a[id];return {x:(a.x0+a.x1)/2,y:ampTY(a),z:SM,c:o.c,al:'center'}}
 function placeEd(){if(!ed)return;const e=$('ed'),o=get(ed.id);if(!o)return stopEdit();
  const q=textAt(ed.id),v=e.value,k=$('world').getScreenCTM().a,z=fit(v,q.z)*k,n=v.split('\n').length;ctx.font=`${z}px ${FF}`;const fm=ctx.measureText('x'),off=(fm.fontBoundingBoxAscent-fm.fontBoundingBoxDescent)/2-z*.355;
@@ -554,7 +578,7 @@ function edit(id,add){const k=kind(id),o=get(id);if(k==='x'||o.k==='icon'||o.k==
  ed={id,was:o[prop(id)]};e.placeholder=k==='t'&&o.type==='p'?NAME:'';e.hidden=false;
  if(add)o[prop(id)]=e.value;closePop();draw();e.focus({preventScroll:true});if(add)e.setSelectionRange(9999,9999);else e.select();if(k==='t'&&(o.type==='g'||L.t[id].rows.top.dig||isTpl(o)))showPop({id})}
 function stopEdit(){if(!ed)return;const o=get(ed.id),p=prop(ed.id);if(o)o[p]=o[p].replace(/^\s+|\s+$/g,'');ed=null;$('ed').hidden=true;sel=[];closePop();draw();commit()}
-$('ed').addEventListener('input',()=>{if(!ed)return;const o=get(ed.id);let v=$('ed').value;if(('pa'.includes(kind(ed.id))||o.k==='site')&&v.includes('\n'))v=$('ed').value=v.replace(/\n/g,' ');o[prop(ed.id)]=v;draw();soon()});
+$('ed').addEventListener('input',()=>{if(!ed)return;const o=get(ed.id);let v=$('ed').value;if(('par'.includes(kind(ed.id))||o.k==='site')&&v.includes('\n'))v=$('ed').value=v.replace(/\n/g,' ');o[prop(ed.id)]=v;draw();soon()});
 $('ed').addEventListener('blur',()=>setTimeout(()=>{if(ed&&document.activeElement!==$('ed')&&!$('pop').contains(document.activeElement))stopEdit()},0));
 
 /* ---------- adding and deleting ---------- */
@@ -568,7 +592,7 @@ function addT(type,top){closePop();const t=mkT(type),ps=S.tracks.filter(t=>t.typ
 function addA(){const [a,b]=sel,m={id:nid('a'),a,b,text:'',row:L.offer.a.row||0,c:INK,l:'',r:''},p=S.amps[S.amps.length-1];if(mc()&&p?.r&&refs(p.r)===1)m.l=p.r;S.amps.push(m);sel=[m.id];all();edit(m.id)}
 function addX(){const x={id:nid('x'),a:sel[0],b:sel[1],c:INK,dash:true};S.xs.push(x);sel=[x.id];all()}
 function del(){const d=new Set(sel);if(pop?.id)d.add(pop.id);if(!d.size)return;ed=null;$('ed').hidden=true;closePop();sel=[];L=layout();
- steady(()=>{for(const id of d)if(kind(id)==='f'&&feat(id))pull(feat(id));S.tracks=S.tracks.filter(t=>!d.has(t.id));for(const k of ['primers','amps','xs'])S[k]=S[k].filter(e=>!d.has(e.id));S.primers=S.primers.filter(p=>track(p.track))});all()}
+ steady(()=>{for(const id of d)if(kind(id)==='f'&&feat(id))pull(feat(id));S.tracks=S.tracks.filter(t=>!d.has(t.id));for(const k of ['primers','amps','xs','ends'])S[k]=S[k].filter(e=>!d.has(e.id));S.primers=S.primers.filter(p=>track(p.track))});all()}
 function nudge(dx,dy){if(sel.length!==1)return false;const o=get(sel[0]),k=kind(sel[0]);
  if(k==='a'&&dy&&mc()){const i=S.amps.indexOf(o),j=i+dy;if(S.amps[j]){S.amps[i]=S.amps[j];S.amps[j]=o}}
  else if(k==='a'&&dy){o.row-=dy;if(o.row<0)S.amps.forEach(a=>a.row++)}
@@ -583,8 +607,8 @@ const tidyRow=t=>{if(t.type==='g'&&!t.feats.length)t.feats.push(gapF(200))};
 const fig=$('fig');
 const at=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform($('world').getScreenCTM().inverse());
 function find(e){
- if(mc()){const q=at(e),v=.5/V.k;for(const g of Object.values(L.a).sort((a,b)=>Math.abs(q.y-a.y)-Math.abs(q.y-b.y)))if(Math.abs(q.y-g.y)<24*v)for(const end of ['l','r'])if(!g.a[end]){const x=end==='l'?g.x0:g.x1,o=end==='l'?-1:1;if((q.x-x)*o<52*v&&(q.x-x)*o>-AMPE*.7)return {add:'o',a:g.a.id,end,x:x+o*26*v,y:g.y}}}
- const n=e.target.closest?.('[data-id]');if(e.target.closest?.('[data-plus="amp"],[data-plus="cross"],[data-n],[data-end]')||n&&'pax'.includes(kind(n.dataset.id)))return null;
+ if(mc()){const q=at(e),v=.5/V.k;for(const g of Object.values(L.a).sort((a,b)=>Math.abs(q.y-a.y)-Math.abs(q.y-b.y)))if(Math.abs(q.y-g.y)<24*v)for(const end of ['l','r'])if(g.a.id&&lacks(g.a.id,end).length){const x=end==='l'?g.x0:g.x1,o=end==='l'?-1:1;if((q.x-x)*o<52*v&&(q.x-x)*o>-AMPE*.7)return {add:'o',a:g.a.id,end,x:x+o*26*v,y:g.y}}}
+ const n=e.target.closest?.('[data-id]');if(e.target.closest?.('[data-plus="amp"],[data-plus="cross"],[data-n],[data-end]')||n&&'paxr'.includes(kind(n.dataset.id)))return null;
  if(n&&kind(n.dataset.id)==='f'&&isCut(feat(n.dataset.id))){const g=L.f[n.dataset.id];if(Math.abs(at(e).x-g.x-g.w/2)<g.w/2-Math.min(28,(g.w-30)/2))return null}
  const {x,y}=at(e),u=.5/V.k;let best=null,bd=1e9;
  for(const row of L.rows){const T=row.T,ry=Y(row,x),dy=y-ry,pad=row.t.type==='p'?T.r*.55:0;if(x<T.x0+pad||x>T.x1-pad)continue;
@@ -608,7 +632,7 @@ function find(e){
  if(y<top&&(!S.amps.length||y>L.ay+16))return {add:'t',type:ty,top:1,x:cx,y:S.amps.length?(L.ay+16+L.lines[0].y0)/2:top-24*u};
  return null}
 /* no + while something is selected or being written: the first click only deselects */
-function hover(e){if(D||pop&&!pop.id)return;const n=ed||pop||sel.length?null:find(e),key=n?JSON.stringify(n):'';if(key===(hov?.key||''))return;hov=n?{...n,key}:null;const g=$('hov');if(g)g.innerHTML=n?plus(n.x,n.y,'hov',n.add==='o'?'overlap':n.add==='s'?'':mc()&&n.add==='t'?(n.at?'column':''):n.add==='p'?(n.dir==='f'?'forward primer':'reverse primer'):n.add==='t'?(n.type==='p'?'plasmid':n.type==='g'?'genomic DNA':'DNA'):'',n.end):''}
+function hover(e){if(D||pop&&!pop.id)return;const n=ed||pop||sel.length?null:find(e),key=n?JSON.stringify(n):'';if(key===(hov?.key||''))return;hov=n?{...n,key}:null;const g=$('hov');if(g)g.innerHTML=n?plus(n.x,n.y,'hov',n.add==='o'?lacks(n.a,n.end).join(' or '):n.add==='s'?'':mc()&&n.add==='t'?(n.at?'column':''):n.add==='p'?(n.dir==='f'?'forward primer':'reverse primer'):n.add==='t'?(n.type==='p'?'plasmid':n.type==='g'?'genomic DNA':'DNA'):'',n.end):''}
 fig.addEventListener('pointerleave',()=>{if(!D){hov=null;const g=$('hov');if(g&&!(pop&&!pop.id))g.innerHTML=''}});
 
 /* ---------- click, Shift-click and drag ---------- */
@@ -644,7 +668,7 @@ fig.addEventListener('pointermove',e=>{
   else if(mc()&&own.ts.length>1){const rest=own.ts.filter(t=>t!==o).map(t=>L0.t[t.id]);D.pos=rest.filter(q=>q.cx<T.cx+dx).length;const a=rest[D.pos-1],b=rest[D.pos],xx=a?a.ex1+COLG/2:b.ex0-COLG/2;ghost=`<path d="M${xx} ${T.yc-90}V${T.yc+90}" stroke="${BLUE}" stroke-width="7" pointer-events="none"/>`}
   else if(own.ts.length>1){const rest=own.ts.filter(t=>t!==o).map(t=>L0.t[t.id]);D.pos=rest.filter(q=>q.cx<T.cx+dx).length;const a=rest[D.pos-1],b=rest[D.pos],xx=a?a.x1+PGAP/2:b.x0-PGAP/2;ghost=`<path d="M${xx} ${T.y}V${T.y+T.h}" stroke="${BLUE}" stroke-width="7" pointer-events="none"/>`}}
  if(k==='e'){D.g.w=Math.max(40,D.w0+2*(D.end==='l'?-dx:dx));L=layout();const row=L.t[o.id].rows.top;for(const [q,c] of D.pr)anchor(q,row,Math.max(row.x0,Math.min(row.x1,c+row[D.side0])))}
- if(k==='a'&&mc()){const i=S.amps.indexOf(o),j=Math.max(0,Math.min(S.amps.length-1,Math.round(D.v0+dy/AMPY)));if(i!==j){S.amps.splice(i,1);S.amps.splice(j,0,o)}}
+ if(k==='a'&&mc()){const i=S.amps.indexOf(o),j=Math.max(0,Math.min(S.amps.length-1,Math.round(D.v0+dy/ampY())));if(i!==j){S.amps.splice(i,1);S.amps.splice(j,0,o)}}
  else if(k==='a')o.row=Math.round(D.v0-dy/L0.ah);
  if(k==='p')anchor(o,near(D.q.c+dx,D.q.y+dy),D.q.c+dx,L0);
  if(k==='f'){const r=near(p.x,p.y),s=slot(r,p.x,o,L0),g=L0.f[o.id];D.drop={r,s,x:p.x};
@@ -656,7 +680,7 @@ function drop(e){if(!D)return;const d=D;D=null;ghost='';$('stage').classList.rem
  if(d.k==='pan'&&!d.plus){if(d.op)showPop({op:d.op});else if(d.tap){sel=[d.tap];draw();showPop({id:d.tap})}return}
  if(e.type==='pointercancel'){S=JSON.parse(hist[hi]);sel=[];tidy();draw();return}
  if(!d.moved){
-  if(d.plus){const h=d.plus;sel=[];draw();if(h.add==='o')return addO(h.a,h.end);if(h.add==='p')return addP(h);if(h.add==='t'&&h.type)return addT(h.type,h.type==='p'?h.at:h.top);const g=$('hov');g.innerHTML=plus(h.x,h.y,'hov');showPop(h);return}
+  if(d.plus){const h=d.plus;sel=[];draw();if(h.add==='o'){const l=lacks(h.a,h.end);if(l.length<2)return l[0]==='overlap'?addO(h.a,h.end):addR(h.a,h.end)}if(h.add==='p')return addP(h);if(h.add==='t'&&h.type)return addT(h.type,h.type==='p'?h.at:h.top);const g=$('hov');g.innerHTML=plus(h.x,h.y,'hov');showPop(h);return}
   if(d.k==='t'){if(d.name)edit(d.id);else{sel=[d.id];draw();showPop({id:d.id})}return}
   if(d.k==='e')return;
   if(d.ov)showPop({id:d.id,ov:d.ov});else if(d.again)edit(d.id);else showPop({id:d.id});return}
@@ -732,7 +756,7 @@ $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;ready();try{const n=clean(JSON.parse(await f.text()));setMode(n.mode);S=n;all();say('Opened '+f.name+'.')}catch{say('That file is not a plasBuilder project.')}};
 
 /* ---------- two modes, each with its own figure and undo history ---------- */
-const MODES={ge:['Genetic Engineering',$('tip').textContent],mc:['Molecular Cloning','Hover for a +. Left or right of the DNA adds a column, between two columns adds a + or → sign. Two cuts on one side of a plasmid release an insert. Click a name or a cut to grey things out. Shift-click a forward and a reverse primer on one template for an amplicon, then hover over its ends to add overlaps. Drag empty space to move, scroll or pinch to zoom. Undo: Ctrl+Z or Cmd+Z.']};
+const MODES={ge:['Genetic Engineering',$('tip').textContent],mc:['Molecular Cloning','Hover for a +. Left or right of the DNA adds a column, between two columns adds a + or → sign. Two cuts on one side of a plasmid release an insert. Click a name or a cut to grey things out. Shift-click a forward and a reverse primer on one template for an amplicon, then hover over its ends to add overlaps or restriction sites. Drag empty space to move, scroll or pinch to zoom. Undo: Ctrl+Z or Cmd+Z.']};
 const kept={},load=j=>{try{S=clean(JSON.parse(j));tidy();draw();commit();return true}catch{return false}};
 function named(){$('modename').textContent=MODES[S.mode][0];$('tip').textContent=MODES[S.mode][1];for(const b of $('modes').children)b.setAttribute('aria-checked',String(b.dataset.mode===S.mode))}
 /* always a blank plasmid; one undo brings the last figure of this mode back */
